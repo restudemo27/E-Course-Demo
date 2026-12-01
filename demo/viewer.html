@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Pratinjau berkas — Demo</title>
+  <style>
+    html, body { margin: 0; min-height: 100%; background: #334155; color: #E2E8F0; font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    #hal { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 12px 8px 28px; box-sizing: border-box; min-height: 100vh; }
+    canvas { background: #fff; box-shadow: 0 6px 20px rgba(0, 0, 0, .35); border-radius: 2px; max-width: 100%; height: auto; }
+    img.gbr { max-width: 100%; height: auto; background: #fff; box-shadow: 0 6px 20px rgba(0, 0, 0, .35); }
+    .pesan { max-width: 420px; margin: 14vh auto 0; text-align: center; padding: 24px; line-height: 1.55; }
+    .pesan b { display: block; font-size: 18px; color: #fff; margin-bottom: 6px; }
+    .pesan p { margin: 0 0 18px; color: #CBD5E1; font-size: 15px; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 18px; border-radius: 12px; background: #2563EB; color: #fff; font-weight: 600; text-decoration: none; }
+    .btn:focus-visible { outline: 3px solid #93C5FD; outline-offset: 2px; }
+    .spin { width: 34px; height: 34px; margin: 0 auto 14px; border: 3px solid rgba(255, 255, 255, .2); border-top-color: #fff; border-radius: 50%; animation: putar .8s linear infinite; }
+    @keyframes putar { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { .spin { animation-duration: 3s; } }
+  </style>
+</head>
+<body>
+  <main id="hal" aria-live="polite"><div class="pesan"><div class="spin" aria-hidden="true"></div><p>Memuat berkas…</p></div></main>
+  <script type="module">
+    const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const q = new URLSearchParams(location.hash.slice(1));
+    const src = q.get('src') || '', nama = q.get('nama') || 'Berkas', mime = q.get('mime') || '';
+    const hal = document.getElementById('hal');
+    document.title = nama + ' — Pratinjau (Demo)';
+    const unduh = src ? '<a class="btn" href="' + esc(src) + '" download="' + esc(nama) + '">Unduh berkas</a>' : '';
+    const pesan = (judul, isi, tombol) => { hal.innerHTML = '<div class="pesan"><b>' + esc(judul) + '</b><p>' + esc(isi) + '</p>' + (tombol || '') + '</div>'; };
+
+    if (!src) pesan('Berkas tidak ditemukan', 'Berkas ini tidak ada di data demo browser ini. Mungkin data demo sudah di-reset.');
+    else if (/^image\//.test(mime)) hal.innerHTML = '<img class="gbr" src="' + esc(src) + '" alt="' + esc(nama) + '">';
+    else if (/pdf/i.test(mime) || /\.pdf$/i.test(nama)) tampilPdf();
+    else pesan(nama, 'Pratinjau jenis berkas ini tidak tersedia di versi demo. Di aplikasi asli, berkas Word, PowerPoint, dan Excel ditampilkan lewat Google Drive.', unduh);
+
+    async function tampilPdf() {
+      try {
+        const pdfjs = await import('./pdfjs/pdf.min.js');
+        pdfjs.GlobalWorkerOptions.workerSrc = new URL('./pdfjs/pdf.worker.min.js', import.meta.url).href;
+        const doc = await pdfjs.getDocument({ url: src }).promise;
+        hal.innerHTML = '';
+        const lebar = Math.max(240, Math.min(hal.clientWidth - 16, 900)), dpr = Math.min(window.devicePixelRatio || 1, 2);
+        for (let n = 1; n <= doc.numPages; n++) {
+          const page = await doc.getPage(n);
+          const vp = page.getViewport({ scale: (lebar / page.getViewport({ scale: 1 }).width) * dpr });
+          const c = document.createElement('canvas');
+          c.width = Math.floor(vp.width); c.height = Math.floor(vp.height); c.style.width = Math.floor(vp.width / dpr) + 'px';
+          c.setAttribute('role', 'img'); c.setAttribute('aria-label', nama + ' — halaman ' + n + ' dari ' + doc.numPages);
+          hal.appendChild(c);
+          await page.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+        }
+        document.body.dataset.halaman = String(doc.numPages);
+      } catch (e) {
+        console.warn('[viewer]', e);
+        pesan('PDF tidak dapat ditampilkan', 'Browser ini gagal membuka pratinjau. Silakan unduh berkasnya.', unduh);
+      }
+    }
+  </script>
+</body>
+</html>
